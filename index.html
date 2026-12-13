@@ -215,6 +215,7 @@
       <div class="success-meta" id="successMeta"></div>
       <div class="divider"></div>
       <button class="btn" onclick="resetAll()">DONE ✓</button>
+      <button class="back-btn" onclick="switchMember()">Not you? Switch member</button>
     </div>
 
   </div>
@@ -249,7 +250,28 @@
     document.getElementById(id).classList.add('active');
   }
 
+  // A shared gym QR code can remember a member on that same phone/browser.
+  // First scan: member enters details once. Later scans: attendance is auto-marked.
+  const MEMBER_STORAGE_KEY = 'alvicGymMember';
+
+  function getSavedMember() {
+    try {
+      return JSON.parse(localStorage.getItem(MEMBER_STORAGE_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+
   function showNameScreen() {
+    const savedMember = getSavedMember();
+
+    if (savedMember && savedMember.name && savedMember.phone) {
+      document.getElementById('nameInput').value = savedMember.name;
+      document.getElementById('phoneInput').value = savedMember.phone;
+      submitAttendance();
+      return;
+    }
+
     setScreen('screen-name');
     setTimeout(function() { document.getElementById('nameInput').focus(); }, 250);
   }
@@ -268,6 +290,15 @@
     setScreen('screen-qr');
   }
 
+  function switchMember() {
+    localStorage.removeItem(MEMBER_STORAGE_KEY);
+    document.getElementById('nameInput').value = '';
+    document.getElementById('phoneInput').value = '';
+    document.getElementById('errMsg').textContent = '';
+    setScreen('screen-name');
+    setTimeout(function() { document.getElementById('nameInput').focus(); }, 250);
+  }
+
   function cleanPhone(val) {
     return val.replace(/[^0-9]/g, '');
   }
@@ -281,11 +312,13 @@
 
     if (!nameVal || nameVal.length < 2) {
       errMsg.textContent = 'Please enter your full name.';
+      setScreen('screen-name');
       document.getElementById('nameInput').focus();
       return;
     }
     if (phoneVal.length !== 10) {
       errMsg.textContent = 'Please enter a valid 10-digit phone number.';
+      setScreen('screen-name');
       document.getElementById('phoneInput').focus();
       return;
     }
@@ -306,6 +339,12 @@
     try {
       await fetch(url, { method: 'GET', mode: 'no-cors' });
 
+      // Remember this member on this device for the next QR scan.
+      localStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify({
+        name: nameVal,
+        phone: phoneVal
+      }));
+
       document.getElementById('successName').textContent = nameVal.toUpperCase();
       document.getElementById('successMeta').innerHTML =
         '&#128222; <b>' + fullPhone + '</b><br><b>' + date + '</b> &nbsp;&middot;&nbsp; <b>' + time + '</b><br>&#9989; Saved to Google Sheet!';
@@ -317,7 +356,9 @@
     }
   }
 
-  // On mobile (opened via QR scan) → auto-jump to name entry
+  // When the common QR is scanned on a phone:
+  // saved member → mark attendance automatically;
+  // first-time member → ask for details once.
   if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
     setTimeout(showNameScreen, 400);
   }
